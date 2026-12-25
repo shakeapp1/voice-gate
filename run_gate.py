@@ -10,6 +10,7 @@ Then choose the virtual device as the microphone in the app you talk to.
 Settings (window, thresholds, delay) come from config.json, written by evaluate.py.
 """
 import argparse
+from voicegate.i18n import t
 import json
 import queue
 import signal
@@ -81,7 +82,7 @@ def main():
     if not cfg:
         # starting point measured on one speaker in one room (2026-12); evaluate.py --write replaces it
         cfg = dict(window=0.8, start_open=True, close_thr=0.25, open_thr=0.30, delay=0.4)
-        print("using the built-in starting settings (not calibrated for this voice)")
+        print(t("using the built-in starting settings (not calibrated for this voice)", "משתמש בהגדרות ההתחלה המובנות (לא כוילו לקול הזה)"))
     extract = (a.extract or cfg.get("extract")) and not a.no_extract
     if extract:
         # after the extractor the scores sit differently; measured 2026-12-25 (see README): 0.10/0.15
@@ -95,8 +96,9 @@ def main():
     if tuned:
         cfg = dict(cfg, close_thr=tuned[0], open_thr=tuned[1])
     elif found:
-        print(f"earlier runs suggest thresholds {found[0]}/{found[1]} (not applied; --tune or \"auto_tune\": true applies them)")
-    print("loading models...")
+        print(t(f"earlier runs suggest thresholds {found[0]}/{found[1]} (not applied; --tune or \"auto_tune\": true applies them)",
+                f"ריצות קודמות מציעות ספים {found[0]}/{found[1]} (לא הופעלו; ‎--tune או ‎\"auto_tune\": true מפעילים אותם)"))
+    print(t("loading models...", "טוען מודלים..."))
     emb = Embedder()
     names = [n.strip() for n in a.name.split(",") if n.strip()]   # several enrolled speakers: a,b,c
     adapters = [Adapter(emb, ROOT / "profiles" / f"{n}.npy", accept=cfg.get("learn_accept", 0.45)) for n in names]
@@ -111,7 +113,8 @@ def main():
         mdir = ROOT / "models" / "voxlock"
         sample = ROOT / "profiles" / f"{names[0]}.sample.wav"
         if len(names) > 1:
-            print("extraction works for one voice; several are enrolled, so this run is a plain gate")
+            print(t("extraction works for one voice; several are enrolled, so this run is a plain gate",
+                    "החילוץ עובד לקול אחד; רשומים כמה קולות, ולכן הריצה הזו היא שער רגיל"))
         elif not sample.exists() or not (mdir / "chunk_int8.onnx").exists():
             raise SystemExit("extraction is not ready: " + ("run `voicegate setup --extract`" if sample.exists()
                              else f"no voice sample for {names[0]} - enrol again (voicegate enroll)"))
@@ -119,12 +122,12 @@ def main():
             front = ex.Front(ex.Extractor(mdir / "enroll.onnx", mdir / "chunk_int8.onnx", load_wav(sample)),
                              keep_db=cfg.get("extract_keep_db", -10.0))
             a.no_tune, a.tune = True, False       # the evidence piles were measured without the extractor
-            print("voice extraction: on")
+            print(t("voice extraction: on", "חילוץ קול: פועל"))
     learn = not a.no_learn and (not a.wav or a.learn) and front is None   # the profile is learned from the raw microphone only
-    print("allowed voices: " + ", ".join(f"{n} (learned {len(ad.bank)})" for n, ad in zip(names, adapters))
-          + ("" if learn else " - learning is off for this run"))
-    print(f"window {cfg['window']} s, thresholds {cfg['close_thr']}/{cfg['open_thr']}"
-          + (" (tuned from earlier runs)" if tuned else "") + f", delay {gate.delay:.2f} s")
+    print(t("allowed voices: ", "קולות שעוברים: ") + ", ".join(f"{n} ({t('learned', 'נלמדו')} {len(ad.bank)})" for n, ad in zip(names, adapters))
+          + ("" if learn else t(" - learning is off for this run", " - הלמידה כבויה בריצה הזו")))
+    print(t(f"window {cfg['window']} s, thresholds {cfg['close_thr']}/{cfg['open_thr']}", f"חלון {cfg['window']} שניות, ספים {cfg['close_thr']}/{cfg['open_thr']}")
+          + (t(" (tuned from earlier runs)", " (כוונו מריצות קודמות)") if tuned else "") + t(f", delay {gate.delay:.2f} s", f", השהיה {gate.delay:.2f} שניות"))
 
     state = {"open": gate.open, "n": 0, "last": None}
     t_start = time.time()
@@ -161,7 +164,7 @@ def main():
                 if new is not None:
                     tuner.mark("owner", chunk0[i], state["n"])
                     gate.set_profile(profiles())
-                    print(f"{state['n'] * FRAME / SR:7.1f} s  learned {names[i]} ({len(ad.bank)} in the bank)", flush=True)
+                    print(f"{state['n'] * FRAME / SR:7.1f} s  " + t(f"learned {names[i]} ({len(ad.bank)} in the bank)", f"נלמד {names[i]} ({len(ad.bank)} במאגר)"), flush=True)
         if gate.score is not None and gate.score is not state["last"]:
             state["last"] = gate.score
             tuner.score(state["n"], gate.score)
@@ -171,9 +174,9 @@ def main():
             state["open"] = gate.open
             s = "  -- " if gate.score is None else f"{gate.score:5.2f}"
             if gate.gate.latch.by_pause:
-                s = "  (after a pause, no decision yet)"
+                s = t("  (after a pause, no decision yet)", "  (אחרי הפסקה, עוד אין החלטה)")
             who = f"  {names[gate.who]}" if gate.open and len(names) > 1 else ""
-            print(f"{state['n'] * FRAME / SR:7.1f} s  {'open ' if gate.open else 'muted'}  score {s}{who}", flush=True)
+            print(f"{state['n'] * FRAME / SR:7.1f} s  {t('open ', 'פתוח') if gate.open else t('muted', 'מושתק')}  {t('score', 'ציון')} {s}{who}", flush=True)
         return out
 
     if a.wav:
@@ -195,7 +198,7 @@ def main():
 
     signal.signal(signal.SIGTERM, _term)
     (ii, di), (oi, do) = find(sd, a.inp, "in"), find(sd, a.out, "out")
-    print(f"in:  {di['name']}\nout: {do['name']}\nCtrl-C to stop.\n")
+    print(t(f"in:  {di['name']}\nout: {do['name']}\nCtrl-C to stop.\n", f"קלט: {di['name']}\nפלט: {do['name']}\nCtrl-C לעצירה.\n"))
     q = queue.Queue()
     ch = min(2, do["max_output_channels"])
     import contextlib
@@ -231,7 +234,7 @@ def main():
         samplerate=SR, channels=1, dtype="float32", blocksize=FRAME, device=ii,
         callback=lambda d, n, t, s: q.put(d[:, 0].copy()))
     if a.aec:
-        print("echo cancelling: on", flush=True)
+        print(t("echo cancelling: on", "ביטול הד: פועל"), flush=True)
     try:
       with mic, \
            sd.OutputStream(samplerate=SR, channels=ch, dtype="float32", blocksize=FRAME, device=oi) as out:
@@ -267,9 +270,9 @@ def main():
             # never leave the Mac listening to a virtual microphone that nothing feeds
             from voicegate import macaudio
             try:
-                print(f"default input back to: {macaudio.set_default_input(a.restore_input)}", flush=True)
+                print(t("default input back to: ", "קלט ברירת המחדל חזר ל: ") + macaudio.set_default_input(a.restore_input), flush=True)
             except Exception as e:
-                print(f"COULD NOT restore the default input: {e}", flush=True)
+                print(t("COULD NOT restore the default input: ", "לא הצלחתי להחזיר את קלט ברירת המחדל: ") + str(e), flush=True)
     tuner.save()
     if skipped or late:
         print(f"caught up by leaving out {skipped} silent frames; dropped {late} frames")

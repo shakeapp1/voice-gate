@@ -235,13 +235,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func progress(_ l: String) {
         small.stringValue = l
-        if l.contains("recording starts"), let tag = l.split(separator: "]").first {
+        if l.hasPrefix("["), let tag = l.split(separator: "]").first {
             big.stringValue = t("Talk now ", "לדבר עכשיו ") + tag.dropFirst()
-        } else if l.hasPrefix("recorded") {
+        } else if l == "recorded" || l == "הוקלט" {
             big.stringValue = t("Pause…", "הפסקה…")
-        } else if l.contains("loading models") {
-            big.stringValue = t("Getting ready…", "מתכונן…")
-        } else if l.hasPrefix("saved") {
+        } else if l.hasPrefix("saved") || l.hasPrefix("נשמר") {
             big.stringValue = t("Your voice is saved", "הקול נשמר")
         }
     }

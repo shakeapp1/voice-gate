@@ -8,6 +8,7 @@ Saves profiles/<name>.npy (mean vector) and profiles/<name>.parts.npy (one vecto
 The profile is a 192-number vector, not audio; it stays on this machine (profiles/ is git-ignored).
 """
 import argparse
+from voicegate.i18n import t
 from pathlib import Path
 
 import numpy as np
@@ -30,30 +31,34 @@ def main():
     ap.add_argument("wavs", nargs="*")
     a = ap.parse_args()
 
-    print("loading models...")
+    print(t("loading models...", "טוען מודלים..."))
     emb, vad = Embedder(), Vad()
     parts = []
     if a.wavs:
         waves = [load_wav(p) for p in a.wavs]
     else:
         waves = []
-        print(f"\n{a.count} recordings of {a.seconds:.0f} s. Speak normally, from where you usually sit.")
+        print(t(f"\n{a.count} recordings of {a.seconds:.0f} s. Speak normally, from where you usually sit.",
+                f"\n{a.count} הקלטות של {a.seconds:.0f} שניות. לדבר רגיל, מהמקום שבו יושבים בדרך כלל."))
         for i in range(a.count):
             if a.auto:
                 import time
-                print(f"[{i + 1}/{a.count}] recording starts in 2 seconds - then talk for {a.seconds:.0f} seconds", flush=True)
+                print(t(f"[{i + 1}/{a.count}] recording starts in 2 seconds - then talk for {a.seconds:.0f} seconds",
+                        f"[{i + 1}/{a.count}] ההקלטה מתחילה בעוד 2 שניות - ואז לדבר {a.seconds:.0f} שניות"), flush=True)
                 time.sleep(2)
             else:
-                input(f"[{i + 1}/{a.count}] press Enter and talk for {a.seconds:.0f} seconds... ")
+                input(t(f"[{i + 1}/{a.count}] press Enter and talk for {a.seconds:.0f} seconds... ",
+                        f"[{i + 1}/{a.count}] ללחוץ Enter ולדבר {a.seconds:.0f} שניות... "))
             waves.append(record(a.seconds, a.device))
-            print("   recorded")
+            print(t("   recorded", "   הוקלט"))
     for i, w in enumerate(waves):
         sp = speech_only(w, vad)
         if len(sp) < 1.5 * SR:
-            print(f"   recording {i + 1}: only {len(sp) / SR:.1f} s of speech - skipped")
+            print(t(f"   recording {i + 1}: only {len(sp) / SR:.1f} s of speech - skipped",
+                    f"   הקלטה {i + 1}: רק {len(sp) / SR:.1f} שניות של דיבור - דולגה"))
             continue
         parts.append(emb.embed(sp))
-        print(f"   recording {i + 1}: {len(sp) / SR:.1f} s of speech")
+        print(t(f"   recording {i + 1}: {len(sp) / SR:.1f} s of speech", f"   הקלטה {i + 1}: {len(sp) / SR:.1f} שניות של דיבור"))
     if len(parts) < 2:
         raise SystemExit("need at least 2 usable recordings")
 
@@ -74,8 +79,8 @@ def main():
     for i in range(len(parts)):
         rest = np.delete(parts, i, axis=0).mean(axis=0)
         loo.append(cosine(parts[i], rest))
-    print(f"\nsaved profiles/{a.name}.npy from {len(parts)} recordings")
-    print("self-consistency (each recording vs the others): "
+    print(t(f"\nsaved profiles/{a.name}.npy from {len(parts)} recordings", f"\nנשמר profiles/{a.name}.npy מתוך {len(parts)} הקלטות"))
+    print(t("self-consistency (each recording vs the others): ", "עקביות (כל הקלטה מול האחרות): ")
           + "  ".join(f"{s:.2f}" for s in loo) + f"   min {min(loo):.2f}")
 
 

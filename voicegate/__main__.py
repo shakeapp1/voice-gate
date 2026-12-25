@@ -61,7 +61,7 @@ def start(a):
     while time.time() - t0 < 180:         # the models take a while to load
         if p.poll() is not None:
             raise SystemExit(t("the gate stopped while starting:", "השער נעצר בזמן ההפעלה:") + "\n" + LOG.read_text()[-1500:])
-        if "Ctrl-C to stop" in LOG.read_text():
+        if "Ctrl-C" in LOG.read_text():
             break
         time.sleep(0.5)
     else:
@@ -111,10 +111,12 @@ def status(a):
     tf = STATE / "tuned.json"
     if tf.exists():
         d = json.loads(tf.read_text())
-        print(f"threshold evidence: owner {d['owner_scores']} scores (5% below {d['owner_p5']}), "
-              f"others {d['others_scores']} (1% above {d['others_p99']}); suggested: {d['next_run']}")
+        print(t(f"threshold evidence: owner {d['owner_scores']} scores (5% below {d['owner_p5']}), "
+                f"others {d['others_scores']} (1% above {d['others_p99']}); suggested: {d['next_run']}",
+                f"ראיות לספים: {d['owner_scores']} ציונים של בעל הקול (5% מתחת ל-{d['owner_p5']}), "
+                f"{d['others_scores']} של אחרים (1% מעל {d['others_p99']}); מוצע: {d['next_run']}"))
     if pid and LOG.exists():
-        print("last lines:\n  " + "\n  ".join(LOG.read_text().splitlines()[-4:]))
+        print(t("last lines:", "שורות אחרונות:") + "\n  " + "\n  ".join(LOG.read_text().splitlines()[-4:]))
 
 
 def main():
