@@ -1,0 +1,12 @@
+.venv/
+models/
+profiles/
+logs/
+config.json
+tests/audio/
+__pycache__/
+*.pyc
+recordings/
+installers/
+state/
+helper/vgmic

@@ -1,0 +1,13 @@
+{
+  "name": "voice-gate",
+  "owner": {
+    "name": "shakeapp1"
+  },
+  "plugins": [
+    {
+      "name": "voice-gate",
+      "source": "./",
+      "description": "Local speaker gate for voice calls (macOS)"
+    }
+  ]
+}

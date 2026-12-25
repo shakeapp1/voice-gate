@@ -1,0 +1,9 @@
+# pinned conservatively: speechbrain 1.0.x breaks on torchaudio>=2.9 and huggingface_hub>=1.0
+torch==2.8.0
+torchaudio==2.8.0
+speechbrain>=1.0.3
+huggingface_hub<1.0
+sounddevice
+numpy
+silero-vad
+soundfile

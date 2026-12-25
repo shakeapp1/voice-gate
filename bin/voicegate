@@ -1,0 +1,50 @@
+#!/bin/sh
+# voicegate setup | enroll | start | stop | status | calibrate ...
+# User data (voice profile, settings, models, the Python environment) lives in $VOICEGATE_HOME,
+# default ~/.voicegate - or next to the code when it was set up there (development checkout).
+CODE=$(cd "$(dirname "$0")/.." && pwd)
+if [ -z "$VOICEGATE_HOME" ]; then
+  if [ -x "$CODE/.venv/bin/python" ]; then VOICEGATE_HOME="$CODE"; else VOICEGATE_HOME="$HOME/.voicegate"; fi
+fi
+export VOICEGATE_HOME
+PY="$VOICEGATE_HOME/.venv/bin/python"
+cmd="$1"; [ $# -gt 0 ] && shift
+if [ "$cmd" = "setup" ]; then
+  command -v uv >/dev/null 2>&1 || { echo "uv is required first: https://docs.astral.sh/uv/getting-started/installation/"; exit 1; }
+  set -e
+  mkdir -p "$VOICEGATE_HOME"
+  [ -x "$PY" ] || uv venv --python 3.12 "$VOICEGATE_HOME/.venv"
+  uv pip install --python "$PY" -r "$CODE/requirements.txt"
+  cd "$CODE" && "$PY" -c "from voicegate.embed import Embedder; from voicegate.core import Vad; Embedder(); Vad(); print('models ready')" 2>/dev/null
+  if [ "$1" = "--extract" ]; then   # optional: the voice extraction model (VoxLock, Apache-2.0), 78 MB from Hugging Face
+    uv pip install --python "$PY" onnxruntime
+    "$PY" - <<'PYEOF'
+import os, shutil
+from pathlib import Path
+from huggingface_hub import hf_hub_download
+dst = Path(os.environ["VOICEGATE_HOME"]) / "models" / "voxlock"
+dst.mkdir(parents=True, exist_ok=True)
+for f in ("enroll.onnx", "chunk_int8.onnx"):
+    if not (dst / f).exists():
+        shutil.copy(hf_hub_download("arbazsiddiqui/voxlock", f"onnx/v2/{f}", revision="2413b292bc2c337bfc19a9802aaf3e011e68e9c4"), dst / f)
+print("voice extraction model ready")
+PYEOF
+  fi
+  # optional: the echo-cancelling microphone helper, when Apple's compiler is on this Mac
+  if [ ! -x "$CODE/helper/vgmic" ] && command -v swiftc >/dev/null 2>&1; then
+    swiftc -O "$CODE/helper/vgmic.swift" -o "$CODE/helper/vgmic" 2>/dev/null && echo "echo-cancelling helper built" || echo "echo-cancelling helper not built (optional)"
+  fi
+  "$PY" -m voicegate status
+  exit 0
+fi
+[ -x "$PY" ] || { [ "$cmd" = "who" ] && exit 0; echo "not set up yet - run: voicegate setup"; exit 1; }
+cd "$CODE" || exit 1
+export PYTHONWARNINGS=ignore
+case "$cmd" in
+  start|stop|status) exec "$PY" -m voicegate "$cmd" "$@" ;;
+  who)       exec "$PY" -m voicegate.who "$@" ;;
+  enroll)    # voicegate enroll            -> the owner;   voicegate enroll --name dana -> one more allowed voice
+             case " $* " in *" --name "*) exec "$PY" enroll.py --auto "$@" ;; *) exec "$PY" enroll.py --name owner --auto "$@" ;; esac ;;
+  record|monitor|calibrate|evaluate) exec "$PY" "$cmd.py" "$@" ;;
+  *) echo "usage: voicegate setup | enroll | start | stop | status | record | monitor | calibrate | evaluate"; exit 2 ;;
+esac

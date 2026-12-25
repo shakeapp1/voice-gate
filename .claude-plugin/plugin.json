@@ -1,0 +1,10 @@
+{
+  "name": "voice-gate",
+  "version": "0.2.0",
+  "description": "A local speaker gate for voice calls on macOS: only the enrolled owner's voice reaches the microphone the assistant hears. Runs entirely on this Mac. English and Hebrew. / שער קול מקומי לשיחות קול במק: רק הקול הרשום מגיע למיקרופון שהעוזר שומע.",
+  "license": "MIT",
+  "repository": "https://github.com/shakeapp1/voice-gate",
+  "author": {
+    "name": "shakeapp1"
+  }
+}
