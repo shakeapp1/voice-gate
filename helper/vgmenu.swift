@@ -82,6 +82,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in self.icon() }
         icon()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.popUp() }
+    }
+
+    // Opening the app again shows the menu at the pointer: for a Mac whose menu bar hides the icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        popUp()
+        return false
+    }
+    func popUp() {
+        NSApp.activate(ignoringOtherApps: true)
+        menuNeedsUpdate(menu)
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     func icon() {
@@ -114,18 +126,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(on ? t("Turn off", "לכבות") : t("Turn on", "להפעיל"), on ? #selector(stop) : #selector(start), enabled: free)
             menu.addItem(.separator())
             add(t("Remove the Mac's own sound (echo)", "להסיר את הקול שהמק משמיע (הד)"), #selector(toggleAec),
-                on: defaults.bool(forKey: "aec"), enabled: !on && FileManager.default.isExecutableFile(atPath: code + "/helper/vgmic"))
+                on: defaults.bool(forKey: "aec"), enabled: free && FileManager.default.isExecutableFile(atPath: code + "/helper/vgmic"))
             if exists("models/voxlock/chunk_int8.onnx") {
                 add(t("Pull my voice out when people talk at once", "לחלץ את הקול שלי כשמדברים יחד"), #selector(toggleExtract),
-                    on: defaults.bool(forKey: "extract"), enabled: !on && names.count == 1)
+                    on: defaults.bool(forKey: "extract"), enabled: free && names.count == 1)
             } else {
                 add(t("Add voice extraction (downloads 78 MB)…", "להוסיף חילוץ קול (מוריד 78 מ\"ב)…"), #selector(setupExtract), enabled: free)
             }
-            if on { add(t("Turn off to change the options", "כדי לשנות אפשרויות צריך לכבות"), nil) }
+            if on { add(t("A change restarts the gate (about a minute)", "שינוי מפעיל את השער מחדש (כדקה)"), nil) }
             menu.addItem(.separator())
             add(t("Voices allowed through: ", "קולות שעוברים: ") + names.joined(separator: ", "), nil)
-            add(t("Record my voice again…", "להקליט את הקול שלי מחדש…"), #selector(enrol), enabled: free && !on)
-            add(t("Add another person…", "להוסיף אדם נוסף…"), #selector(enrolOther), enabled: free && !on)
+            add(t("Record my voice again…", "להקליט את הקול שלי מחדש…"), #selector(enrol), enabled: free)
+            add(t("Add another person…", "להוסיף אדם נוסף…"), #selector(enrolOther), enabled: free)
             add(t("Show what the gate did", "להראות מה השער עשה"), #selector(showLog), enabled: exists("state/gate.log"))
         }
         menu.addItem(.separator())
@@ -162,11 +174,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc func stop() { run(t("Turning off…", "מכבה…"), ["stop"]) }
-    @objc func toggleAec() { defaults.set(!defaults.bool(forKey: "aec"), forKey: "aec") }
-    @objc func toggleExtract() { defaults.set(!defaults.bool(forKey: "extract"), forKey: "extract") }
+    /// Does `work` with the gate off; a gate that was on is turned off first and back on afterwards.
+    func gateOff(_ work: @escaping (_ after: @escaping () -> Void) -> Void) {
+        guard gatePid() != nil else { return work({}) }
+        run(t("Turning off…", "מכבה…"), ["stop"]) { work({ self.start() }) }
+    }
+    func toggle(_ key: String) {
+        defaults.set(!defaults.bool(forKey: key), forKey: key)
+        gateOff { after in after() }
+    }
+    @objc func toggleAec() { toggle("aec") }
+    @objc func toggleExtract() { toggle("extract") }
     @objc func setup() { run(t("Installing…", "מתקין…"), ["setup"], show: true) }
     @objc func setupExtract() { run(t("Adding voice extraction…", "מוסיף חילוץ קול…"), ["setup", "--extract"], show: true) }
-    @objc func enrol() { run(t("Recording your voice", "מקליט את הקול שלך"), ["enroll"], show: true) }
+    @objc func enrol() {
+        gateOff { after in self.run(t("Recording your voice", "מקליט את הקול שלך"), ["enroll"], show: true, then: after) }
+    }
     @objc func enrolOther() {
         let a = NSAlert()
         a.messageText = t("Add another person", "להוסיף אדם נוסף")
@@ -180,7 +203,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         let name = f.stringValue.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         guard !name.isEmpty else { return alert(t("That name cannot be used", "אי אפשר להשתמש בשם הזה"), "") }
-        run(t("Recording ", "מקליט את ") + name, ["enroll", "--name", name], show: true)
+        gateOff { after in self.run(t("Recording ", "מקליט את ") + name, ["enroll", "--name", name], show: true, then: after) }
     }
     @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: home + "/state/gate.log")) }
     @objc func quit() { NSApp.terminate(nil) }
