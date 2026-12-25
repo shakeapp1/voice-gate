@@ -73,3 +73,7 @@ permission for anything.
 - Two people talking at the same moment, and voices very similar to the owner's, are the hard
   cases. Measured on one family so far.
 - macOS only (Apple Silicon tested).
+
+## Menu-bar app
+
+When the person wants clicks instead of commands, run `voicegate app`: it builds and opens `VoiceGate.app`, a menu-bar icon with install, record, on/off, options and add-a-person. It needs `swiftc`.

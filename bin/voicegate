@@ -9,6 +9,32 @@ fi
 export VOICEGATE_HOME
 PY="$VOICEGATE_HOME/.venv/bin/python"
 cmd="$1"; [ $# -gt 0 ] && shift
+if [ "$cmd" = "app" ]; then   # the menu-bar app: the same commands, with clicks
+  command -v swiftc >/dev/null 2>&1 || { echo "Apple's compiler is needed once: xcode-select --install"; exit 1; }
+  APP="$VOICEGATE_HOME/VoiceGate.app"
+  set -e
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  swiftc -O "$CODE/helper/vgmenu.swift" -o "$APP/Contents/MacOS/VoiceGate"
+  printf '%s\n' "$CODE" > "$APP/Contents/Resources/code-path"
+  cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Voice Gate</string>
+  <key>CFBundleIdentifier</key><string>io.github.voice-gate.menu</string>
+  <key>CFBundleExecutable</key><string>VoiceGate</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSMicrophoneUsageDescription</key><string>Voice Gate listens to the microphone to let only the enrolled voice through.</string>
+</dict></plist>
+PLIST
+  codesign --force -s - "$APP" 2>/dev/null || true
+  echo "$APP"
+  [ "$1" = "--no-open" ] || open "$APP"
+  exit 0
+fi
 if [ "$cmd" = "setup" ]; then
   command -v uv >/dev/null 2>&1 || { echo "uv is required first: https://docs.astral.sh/uv/getting-started/installation/"; exit 1; }
   set -e
@@ -46,5 +72,5 @@ case "$cmd" in
   enroll)    # voicegate enroll            -> the owner;   voicegate enroll --name dana -> one more allowed voice
              case " $* " in *" --name "*) exec "$PY" enroll.py --auto "$@" ;; *) exec "$PY" enroll.py --name owner --auto "$@" ;; esac ;;
   record|monitor|calibrate|evaluate) exec "$PY" "$cmd.py" "$@" ;;
-  *) echo "usage: voicegate setup | enroll | start | stop | status | record | monitor | calibrate | evaluate"; exit 2 ;;
+  *) echo "usage: voicegate app | setup | enroll | start | stop | status | record | monitor | calibrate | evaluate"; exit 2 ;;
 esac

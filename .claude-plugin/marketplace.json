@@ -9,5 +9,8 @@
       "source": "./",
       "description": "Local speaker gate for voice calls (macOS)"
     }
-  ]
+  ],
+  "metadata": {
+    "description": "Voice Gate: a local speaker gate for voice calls on macOS"
+  }
 }

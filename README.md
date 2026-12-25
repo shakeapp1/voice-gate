@@ -16,6 +16,17 @@ Everything runs on your own Mac. No audio and no voice data are sent anywhere.
 
 Then ask Claude: "set up the voice gate". The plugin's skill walks through the steps below.
 
+## With clicks: the menu-bar app
+
+```
+voicegate app
+```
+
+builds `VoiceGate.app` (needs Apple's compiler, `xcode-select --install`) and opens it. A microphone icon
+appears in the menu bar. From its menu: install, record your voice, turn the gate on and off, choose echo
+removal and voice extraction, add another person, and see what the gate did. It runs the same commands as
+the terminal, in English or Hebrew by the Mac's language.
+
 ## What it does on your machine
 
 - **Downloads (once, on `voicegate setup`)**: about 550 MB of Python packages from PyPI (PyTorch,
