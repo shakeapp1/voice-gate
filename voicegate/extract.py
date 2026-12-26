@@ -7,7 +7,6 @@ extracted voice comes out 24 ms behind. The extractor is not a gate: it may outp
 target is silent, so the identity gate still has to judge what comes out.
 """
 import numpy as np
-import onnxruntime as ort
 
 SR, HOP, NFFT, PAD = 16000, 128, 512, 256
 WIN2 = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(NFFT) / NFFT)).astype(np.float32) ** 2
@@ -29,6 +28,7 @@ def loudest(wave, n=SAMPLE):
 
 class Extractor:
     def __init__(self, enroll_file, chunk_file, sample, threads=2):
+        import onnxruntime as ort   # only the optional extractor needs it (voicegate setup --extract)
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads
         so.add_session_config_entry("session.intra_op.allow_spinning", "0")
