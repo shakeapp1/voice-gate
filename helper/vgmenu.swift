@@ -1,6 +1,7 @@
 // Voice Gate in the menu bar: turn the gate on and off, pick its options and enrol a voice with clicks.
 // It only runs bin/voicegate, the same commands the terminal uses. Built into VoiceGate.app by `voicegate app`.
 import Cocoa
+import AVFoundation
 
 let he: Bool = {
     if let l = ProcessInfo.processInfo.environment["VOICEGATE_LANG"] { return l.hasPrefix("he") }
@@ -90,10 +91,88 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         popUp()
         return false
     }
-    func popUp() {
+    func popUp() { showMain() }
+
+    // The main window: the same actions as the menu, as buttons. Opening the app shows it.
+    var main: NSWindow?
+    let mState = NSTextField(labelWithString: ""), mNote = NSTextField(wrappingLabelWithString: "")
+    lazy var mPrimary = NSButton(title: "", target: self, action: #selector(primary))
+    lazy var mAec = NSButton(checkboxWithTitle: t("Remove the Mac's own sound (echo)", "להסיר את הקול שהמק משמיע (הד)"), target: self, action: #selector(toggleAec))
+    lazy var mExtract = NSButton(checkboxWithTitle: t("Pull my voice out when people talk at once", "לחלץ את הקול שלי כשמדברים יחד"), target: self, action: #selector(toggleExtract))
+    lazy var mAddExtract = NSButton(title: t("Add voice extraction (downloads 78 MB)…", "להוסיף חילוץ קול (מוריד 78 מ\"ב)…"), target: self, action: #selector(setupExtract))
+    lazy var mEnrol = NSButton(title: t("Record my voice again…", "להקליט את הקול שלי מחדש…"), target: self, action: #selector(enrol))
+    lazy var mOther = NSButton(title: t("Add another person…", "להוסיף אדם נוסף…"), target: self, action: #selector(enrolOther))
+    lazy var mLog = NSButton(title: t("Show what the gate did", "להראות מה השער עשה"), target: self, action: #selector(showLog))
+
+    func showMain() {
+        if main == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 380),
+                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.title = t("Voice Gate", "שער קול")
+            mState.font = .systemFont(ofSize: 22, weight: .semibold)
+            mNote.textColor = .secondaryLabelColor
+            mNote.alignment = .center
+            mPrimary.controlSize = .large
+            mPrimary.keyEquivalent = "\r"
+            let line = NSBox(); line.boxType = .separator
+            let stack = NSStackView(views: [mState, mNote, mPrimary, line, mAec, mExtract, mAddExtract, mEnrol, mOther, mLog])
+            stack.orientation = .vertical
+            stack.spacing = 12
+            stack.edgeInsets = NSEdgeInsets(top: 22, left: 26, bottom: 22, right: 26)
+            w.contentView = stack
+            line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -52).isActive = true
+            mNote.widthAnchor.constraint(equalToConstant: 320).isActive = true
+            w.center()
+            main = w
+        }
+        refreshMain()
         NSApp.activate(ignoringOtherApps: true)
-        menuNeedsUpdate(menu)
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        main?.makeKeyAndOrderFront(nil)
+    }
+
+    func refreshMain() {
+        guard main != nil else { return }
+        let on = gatePid() != nil, names = enrolled(), ready = exists(".venv/bin/python"), free = busy == nil
+        let hasModel = exists("models/voxlock/chunk_int8.onnx")
+        mState.stringValue = busy ?? (on ? t("The gate is on", "השער פועל") : t("The gate is off", "השער כבוי"))
+        mNote.stringValue = !ready ? t("Not installed yet.", "עוד לא הותקן.")
+            : names.isEmpty ? t("No voice is recorded yet.", "עוד לא הוקלט קול.")
+            : t("Voices allowed through: ", "קולות שעוברים: ") + names.joined(separator: ", ")
+              + (on ? t("\nA change restarts the gate (about a minute).", "\nשינוי מפעיל את השער מחדש (כדקה).") : "")
+        mPrimary.title = !ready ? t("Install (downloads about 550 MB)", "התקנה (מורידה כ-550 מ\"ב)")
+            : names.isEmpty ? t("Record my voice", "להקליט את הקול שלי") : on ? t("Turn off", "לכבות") : t("Turn on", "להפעיל")
+        mPrimary.isEnabled = free
+        let set = ready && !names.isEmpty
+        for b in [mAec, mExtract, mAddExtract, mEnrol, mOther, mLog] { b.isHidden = !set }
+        mAec.state = defaults.bool(forKey: "aec") ? .on : .off
+        mAec.isEnabled = free && FileManager.default.isExecutableFile(atPath: code + "/helper/vgmic")
+        mExtract.isHidden = !set || !hasModel
+        mAddExtract.isHidden = !set || hasModel
+        mExtract.state = defaults.bool(forKey: "extract") ? .on : .off
+        mExtract.isEnabled = free && names.count == 1
+        for b in [mAddExtract, mEnrol, mOther] { b.isEnabled = free }
+        mLog.isEnabled = exists("state/gate.log")
+    }
+
+    @objc func primary() {
+        if !exists(".venv/bin/python") { setup() }
+        else if enrolled().isEmpty { enrol() }
+        else if gatePid() != nil { stop() }
+        else { start() }
+    }
+
+    /// Asks for the microphone before any window that needs it opens, so the system's question cannot cover it.
+    func withMic(_ work: @escaping () -> Void) {
+        AVCaptureDevice.requestAccess(for: .audio) { ok in
+            DispatchQueue.main.async {
+                if ok { work() } else {
+                    self.alert(t("The microphone is not allowed", "אין הרשאה למיקרופון"),
+                               t("Allow Voice Gate in System Settings > Privacy & Security > Microphone, then try again.",
+                                 "צריך לאשר את Voice Gate בהגדרות המערכת > פרטיות ואבטחה > מיקרופון, ואז לנסות שוב."))
+                }
+            }
+        }
     }
 
     func icon() {
@@ -101,6 +180,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let img = NSImage(systemSymbolName: name, accessibilityDescription: "Voice Gate")
         img?.isTemplate = true
         item.button?.image = img
+        refreshMain()
     }
 
     func add(_ title: String, _ action: Selector?, on: Bool? = nil, enabled: Bool = true) {
@@ -151,6 +231,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if show { panel(what) }
         voicegate(args, line: { l in
             self.last = l.count > 70 ? String(l.prefix(70)) + "…" : l
+            self.refreshMain()
             if show { self.progress(l) }
         }, done: { code in
             self.busy = nil
@@ -161,7 +242,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
     }
 
-    @objc func start() {
+    @objc func start() { withMic { self.startNow() } }
+    func startNow() {
         var args = ["start"]
         if defaults.bool(forKey: "aec") { args.append("--aec") }
         if defaults.bool(forKey: "extract") && enrolled().count == 1 { args.append("--extract") }
@@ -177,17 +259,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Does `work` with the gate off; a gate that was on is turned off first and back on afterwards.
     func gateOff(_ work: @escaping (_ after: @escaping () -> Void) -> Void) {
         guard gatePid() != nil else { return work({}) }
-        run(t("Turning off…", "מכבה…"), ["stop"]) { work({ self.start() }) }
+        run(t("Turning off…", "מכבה…"), ["stop"]) { work({ self.startNow() }) }
     }
     func toggle(_ key: String) {
         defaults.set(!defaults.bool(forKey: key), forKey: key)
+        refreshMain()
         gateOff { after in after() }
     }
     @objc func toggleAec() { toggle("aec") }
     @objc func toggleExtract() { toggle("extract") }
     @objc func setup() { run(t("Installing…", "מתקין…"), ["setup"], show: true) }
     @objc func setupExtract() { run(t("Adding voice extraction…", "מוסיף חילוץ קול…"), ["setup", "--extract"], show: true) }
-    @objc func enrol() {
+    @objc func enrol() { withMic { self.enrolNow() } }
+    func enrolNow() {
         gateOff { after in self.run(t("Recording your voice", "מקליט את הקול שלך"), ["enroll"], show: true, then: after) }
     }
     @objc func enrolOther() {
@@ -203,7 +287,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         let name = f.stringValue.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         guard !name.isEmpty else { return alert(t("That name cannot be used", "אי אפשר להשתמש בשם הזה"), "") }
-        gateOff { after in self.run(t("Recording ", "מקליט את ") + name, ["enroll", "--name", name], show: true, then: after) }
+        withMic { self.gateOff { after in self.run(t("Recording ", "מקליט את ") + name, ["enroll", "--name", name], show: true, then: after) } }
     }
     @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: home + "/state/gate.log")) }
     @objc func quit() { NSApp.terminate(nil) }
@@ -214,6 +298,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 190),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
+            w.level = .floating          // stays in front while the person is talking
             big.font = .systemFont(ofSize: 22, weight: .semibold)
             big.alignment = .center
             small.alignment = .center
